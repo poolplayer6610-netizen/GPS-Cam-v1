@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FieldCam Pro</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: #1e1e1e;
+      --accent: #00e676;
+      --text: #ffffff;
+      --muted: #aaaaaa;
+      --danger: #ff5252;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    header {
+      background: var(--surface);
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #333;
+      z-index: 10;
+    }
+
+    header h1 {
+      font-size: 1.1rem;
+      letter-spacing: 0.5px;
+    }
+
+    .status-badges {
+      display: flex;
+      gap: 8px;
+      font-size: 0.75rem;
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: #2c2c2c;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badge.active {
+      background: rgba(0, 230, 118, 0.15);
+      color: var(--accent);
+    }
+
+    .badge.warn {
+      background: rgba(255, 82, 82, 0.15);
+      color: var(--danger);
+    }
+
+    /* Camera Viewfinder */
+    .viewport {
+      position: relative;
+      flex: 1;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .live-overlay {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      pointer-events: none;
+      border-left: 3px solid var(--accent);
+    }
+
+    /* Controls Panel */
+    .controls {
+      background: var(--surface);
+      padding: 14px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-top: 1px solid #333;
+    }
+
+    .watermark-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #444;
+      background: #2a2a2a;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .watermark-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .action-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn {
+      background: #2c2c2c;
+      color: var(--text);
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    .shutter-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: #fff;
+      border: 5px solid #555;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+
+    .shutter-btn:active {
+      transform: scale(0.92);
+      background: var(--accent);
+    }
+
+    /* Offline Gallery Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 50;
+      flex-direction: column;
+    }
+
+    .modal.open {
+      display: flex;
+    }
+
+    .modal-header {
+      padding: 14px 16px;
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #333;
+    }
+
+    .gallery-grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .photo-card {
+      background: var(--surface);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .photo-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .photo-actions {
+      padding: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .photo-actions .btn {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .btn-download {
+      background: var(--accent);
+      color: #000;
+    }
+
+    .btn-delete {
+      background: rgba(255, 82, 82, 0.2);
+      color: var(--danger);
+    }
+
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>FieldCam</h1>
+    <div class="status-badges">
+      <span id="gpsStatus" class="badge">GPS: Acquiring...</span>
+      <span id="netStatus" class="badge active">Online</span>
+    </div>
+  </header>
+
+  <div class="viewport">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="live-overlay" id="liveOverlay">
+      <div id="overlayProject">PROJECT: Field Inspection</div>
+      <div id="overlayCoords">GPS: Waiting for lock...</div>
+      <div id="overlayTime">--/--/---- --:--:--</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input
+      type="text"
+      id="customNote"
+      class="watermark-input"
+      placeholder="Watermark Label / Site ID (e.g., Sector 4 - North)"
+      value="Field Inspection"
+    />
+    <div class="action-row">
+      <button class="btn" id="switchCamBtn">Flip Cam</button>
+      <button class="shutter-btn" id="captureBtn" aria-label="Take Photo"></button>
+      <button class="btn" id="galleryBtn">Saved (<span id="savedCount">0</span>)</button>
+    </div>
+  </div>
+
+  <!-- Offline Gallery Modal -->
+  <div class="modal" id="galleryModal">
+    <div class="modal-header">
+      <h2>Offline Field Log</h2>
+      <button class="btn" id="closeGalleryBtn">Close</button>
+    </div>
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const gpsStatus = document.getElementById('gpsStatus');
+    const netStatus = document.getElementById('netStatus');
+    const customNoteInput = document.getElementById('customNote');
+
+    const overlayProject = document.getElementById('overlayProject');
+    const overlayCoords = document.getElementById('overlayCoords');
+    const overlayTime = document.getElementById('overlayTime');
+
+    const captureBtn = document.getElementById('captureBtn');
+    const switchCamBtn = document.getElementById('switchCamBtn');
+    const galleryBtn = document.getElementById('galleryBtn');
+    const galleryModal = document.getElementById('galleryModal');
+    const closeGalleryBtn = document.getElementById('closeGalleryBtn');
+    const galleryGrid = document.getElementById('galleryGrid');
+    const savedCount = document.getElementById('savedCount');
+
+    let currentFacingMode = 'environment';
+    let currentStream = null;
+    let currentCoords = null;
+
+    // 1. Initialize Camera
+    async function startCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: currentFacingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        video.srcObject = currentStream;
+      } catch (err) {
+        alert('Camera access denied or unavailable. Make sure you are on HTTPS.');
+        console.error(err);
+      }
+    }
+
+    switchCamBtn.addEventListener('click', () => {
+      currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+      startCamera();
+    });
+
+    // 2. Initialize GPS Tracking
+    function startGPS() {
+      if (!('geolocation' in navigator)) {
+        gpsStatus.textContent = 'GPS: Unsupported';
+        gpsStatus.className = 'badge warn';
+        return;
+      }
+
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          currentCoords = {
+            lat: latitude.toFixed(6),
+            lng: longitude.toFixed(6),
+            acc: Math.round(accuracy)
+          };
+          gpsStatus.textContent = `GPS: ±${currentCoords.acc}m`;
+          gpsStatus.className = 'badge active';
+          overlayCoords.textContent = `LAT: ${currentCoords.lat} | LNG: ${currentCoords.lng} (±${currentCoords.acc}m)`;
+        },
+        (err) => {
+          gpsStatus.textContent = 'GPS: Denied/Off';
+          gpsStatus.className = 'badge warn';
+          overlayCoords.textContent = 'GPS: Location unavailable';
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    // 3. Live Clock & Custom Watermark Sync
+    function updateOverlay() {
+      const now = new Date();
+      overlayTime.textContent = now.toLocaleString();
+      const label = customNoteInput.value.trim() || 'Field Capture';
+      overlayProject.textContent = `NOTE: ${label}`;
+    }
+
+    customNoteInput.addEventListener('input', updateOverlay);
+    setInterval(updateOverlay, 1000);
+
+    // 4. Online / Offline Status Monitor
+    function updateNetworkStatus() {
+      if (navigator.onLine) {
+        netStatus.textContent = 'Online';
+        netStatus.className = 'badge active';
+      } else {
+        netStatus.textContent = 'Offline Mode';
+        netStatus.className = 'badge warn';
+      }
+    }
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+
+    // 5. Capture Photo & Burn Watermark
+    captureBtn.addEventListener('click', () => {
+      if (!video.videoWidth) return;
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      // Draw video frame
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // Prepare watermark text
+      const timestamp = new Date().toLocaleString();
+      const note = customNoteInput.value.trim() || 'Field Capture';
+      const gpsText = currentCoords
+        ? `LAT: ${currentCoords.lat}  LNG: ${currentCoords.lng} (±${currentCoords.acc}m)`
+        : 'GPS: No Fix';
+
+      // Scale watermark dynamically based on image resolution
+      const fontSize = Math.max(18, Math.round(canvas.width * 0.022));
+      const padding = Math.round(fontSize * 0.8);
+      const boxHeight = fontSize * 4.2;
+
+      // Draw semi-transparent banner at bottom
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(0, canvas.height - boxHeight, canvas.width, boxHeight);
+
+      // Accent bar on left
+      ctx.fillStyle = '#00e676';
+      ctx.fillRect(0, canvas.height - boxHeight, Math.max(6, Math.round(fontSize * 0.35)), boxHeight);
+
+      // Draw text lines
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${fontSize}px monospace`;
+      ctx.fillText(note, padding * 1.4, canvas.height - boxHeight + fontSize * 1.3);
+
+      ctx.font = `${Math.round(fontSize * 0.9)}px monospace`;
+      ctx.fillStyle = '#e0e0e0';
+      ctx.fillText(gpsText, padding * 1.4, canvas.height - boxHeight + fontSize * 2.5);
+      ctx.fillText(`TIME: ${timestamp}`, padding * 1.4, canvas.height - boxHeight + fontSize * 3.6);
+
+      // Save to Offline Storage (localStorage)
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      savePhotoOffline(dataUrl, note);
+
+      // Visual shutter flash feedback
+      video.style.opacity = '0.3';
+      setTimeout(() => (video.style.opacity = '1'), 120);
+    });
+
+    // 6. Offline Storage Management
+    function getSavedPhotos() {
+      try {
+        return JSON.parse(localStorage.getItem('fieldcam_photos') || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function savePhotoOffline(dataUrl, note) {
+      const photos = getSavedPhotos();
+      photos.unshift({
+        id: Date.now(),
+        note,
+        dataUrl
+      });
+      try {
+        localStorage.setItem('fieldcam_photos', JSON.stringify(photos));
+        updateSavedCount();
+      } catch (e) {
+        alert('Offline storage full! Please download and clear older photos from the Saved log.');
+      }
+    }
+
+    function deletePhoto(id) {
+      const photos = getSavedPhotos().filter(p => p.id !== id);
+      localStorage.setItem('fieldcam_photos', JSON.stringify(photos));
+      updateSavedCount();
+      renderGallery();
+    }
+
+    function updateSavedCount() {
+      savedCount.textContent = getSavedPhotos().length;
+    }
+
+    function renderGallery() {
+      const photos = getSavedPhotos();
+      galleryGrid.innerHTML = '';
+
+      if (photos.length === 0) {
+        galleryGrid.innerHTML = '<p style="color:#888;">No offline photos saved yet.</p>';
+        return;
+      }
+
+      photos.forEach(photo => {
+        const card = document.createElement('div');
+        card.className = 'photo-card';
+        const safeName = photo.note.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+
+        card.innerHTML = `
+          <img src="${photo.dataUrl}" alt="Captured field photo" />
+          <div class="photo-actions">
+            <a href="${photo.dataUrl}" download="${safeName}_${photo.id}.jpg" class="btn btn-download">Download</a>
+            <button class="btn btn-delete" onclick="deletePhoto(${photo.id})">Delete</button>
+          </div>
+        `;
+        galleryGrid.appendChild(card);
+      });
+    }
+
+    galleryBtn.addEventListener('click', () => {
+      renderGallery();
+      galleryModal.classList.add('open');
+    });
+
+    closeGalleryBtn.addEventListener('click', () => {
+      galleryModal.classList.remove('open');
+    });
+
+    // Boot App
+    updateOverlay();
+    updateNetworkStatus();
+    updateSavedCount();
+    startCamera();
+    startGPS();
+  </script>
+</body>
+</html>
